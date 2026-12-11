@@ -14,7 +14,7 @@ public static class LogTemplateFormatter
         "Timestamp", "Level", "Category", "CategoryName", "EventId", "EventName",
         "Message", "MessageTemplate", "UserMessage", "Properties", "Scopes", "Activity",
         "TraceId", "SpanId", "ParentId", "TraceState", "TraceFlags", "ActivityTags",
-        "ActivityBaggage", "Exception", "NewLine"
+        "ActivityBaggage", "Exception", "NewLine", "ProcessId", "MachineName", "Date", "Time"
     ];
     private static readonly ConditionalWeakTable<string, CompiledLogTemplate> CompiledTemplates = new();
 
@@ -49,6 +49,18 @@ public static class LogTemplateFormatter
         }
 
         return segments;
+    }
+
+    /// <summary>按出现顺序枚举模板中的全部占位符名（不含花括号与格式段）。</summary>
+    public static IEnumerable<string> EnumerateTokens(string template)
+    {
+        foreach (var part in GetCompiledTemplate(template).Parts)
+        {
+            if (part.TokenName is not null)
+            {
+                yield return part.TokenName;
+            }
+        }
     }
 
     public static bool TryValidate(string? template, out string? error)
@@ -155,6 +167,8 @@ public static class LogTemplateFormatter
         return token.TokenName switch
         {
             "Timestamp" => FormatTimestamp(logEvent.Timestamp, token.Format, fallbackTimestampFormat),
+            "Date" => FormatTimestamp(logEvent.Timestamp, token.Format ?? "yyyy-MM-dd", fallbackTimestampFormat),
+            "Time" => FormatTimestamp(logEvent.Timestamp, token.Format ?? "HH:mm:ss", fallbackTimestampFormat),
             "Level" => FormatLevel(logEvent, token.Format),
             "Category" or "CategoryName" => logEvent.CategoryName,
             "EventId" => FormatEventId(logEvent.EventId),
@@ -176,6 +190,8 @@ public static class LogTemplateFormatter
             "ActivityBaggage" => FormatProperties(logEvent.ActivityBaggage),
             "Exception" => logEvent.Exception?.ToString(),
             "NewLine" => Environment.NewLine,
+            "ProcessId" => Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
+            "MachineName" => Environment.MachineName,
             _ => "{" + token.Text + "}"
         } ?? string.Empty;
     }
@@ -252,7 +268,7 @@ public static class LogTemplateFormatter
             return true;
         }
 
-        if (name == "Timestamp")
+        if (name is "Timestamp" or "Date" or "Time")
         {
             try { _ = DateTimeOffset.Now.ToString(format, CultureInfo.InvariantCulture); }
             catch (FormatException)

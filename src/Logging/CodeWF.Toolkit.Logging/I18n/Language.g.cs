@@ -41,11 +41,13 @@ public static class ResourceKeys
     }
     public static class @Template
     {
+        public const string @EmptyFileNameResult = "Toolkit.Logging.Template.EmptyFileNameResult";
         public const string @InvalidTimestamp = "Toolkit.Logging.Template.InvalidTimestamp";
         public const string @MissingClosingBrace = "Toolkit.Logging.Template.MissingClosingBrace";
         public const string @Required = "Toolkit.Logging.Template.Required";
         public const string @UnescapedClosingBrace = "Toolkit.Logging.Template.UnescapedClosingBrace";
         public const string @UnescapedOpeningBrace = "Toolkit.Logging.Template.UnescapedOpeningBrace";
+        public const string @UnsupportedFileNameToken = "Toolkit.Logging.Template.UnsupportedFileNameToken";
         public const string @UnsupportedFormat = "Toolkit.Logging.Template.UnsupportedFormat";
         public const string @UnsupportedToken = "Toolkit.Logging.Template.UnsupportedToken";
     }

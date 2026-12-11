@@ -8,8 +8,11 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public sealed record FileLogOptions
 {
+    private static readonly HashSet<string> FileNameTemplateAllowedTokens =
+        ["Date", "Time", "Timestamp", "ProcessId", "MachineName", "Level"];
+
     /// <summary>
-    /// 最终日志目录。组件不会再自动追加子目录；文件名包含当前进程 ID。
+    /// 最终日志目录。组件不会自动追加子目录。
     /// </summary>
     public required string DirectoryPath { get; set; }
 
@@ -47,12 +50,16 @@ public sealed record FileLogOptions
     public string? OutputTemplate { get; set; }
 
     /// <summary>
-    /// 日志文件名委托：宿主按业务规则返回文件名（不含目录；.log 后缀可省，组件自动补齐）。
-    /// 入参为当前事件时间（本地时区）。未设置时默认按天命名（yyyy-MM-dd.log）；
-    /// 文件超出 <see cref="MaxFileSizeBytes"/> 滚动时，组件在委托结果后追加 _序号。
-    /// 委托返回空/空白视为配置错误，写入时抛 <see cref="InvalidOperationException"/>。
+    /// 日志文件名模板（声明式，与 <see cref="OutputTemplate"/> 同一格式化引擎）。占位符：
+    /// {Date} / {Date:格式}——事件时间日期部分（默认 yyyy-MM-dd）；
+    /// {Time} / {Time:格式}——事件时间时刻部分；{ProcessId}——当前进程 ID；
+    /// {Level}——事件级别。静态业务前缀/后缀直接混写
+    /// （如 "调度服务-{Date:yyyy-MM-dd}.log"、"{Date:yyyy-MM-dd}.{ProcessId}.log"）。
+    /// 未设置时默认 {Date}.log（按天单文件）；文件超出 <see cref="MaxFileSizeBytes"/>
+    /// 滚动时，组件在模板结果基础名后追加 _序号。
+    /// 仅允许上述占位符与静态文本；{Message} 等内容占位符会在 Validate 阶段拒绝。
     /// </summary>
-    public Func<DateTimeOffset, string>? FileNameFactory { get; set; }
+    public string FileNameTemplate { get; set; } = "{Date}.log";
 
     internal void Validate()
     {
@@ -76,6 +83,17 @@ public sealed record FileLogOptions
             throw new ArgumentException(global::CodeWF.Toolkit.Logging.LibraryText.Get(LibraryResources.Validation.TimestampRequired), nameof(TimestampFormat));
         if (OutputTemplate is not null && !LogTemplateFormatter.TryValidate(OutputTemplate, out var templateError))
             throw new ArgumentException(templateError, nameof(OutputTemplate));
+        // 文件名模板占位符白名单：放行时间/进程/机器/级别等标识类占位符，
+        // 拒绝 {Message}/{Exception} 等内容占位符——日志内容灌进文件名会造成文件名不可预期。
+        if (!LogTemplateFormatter.TryValidate(FileNameTemplate, out var fileNameError))
+            throw new ArgumentException(fileNameError, nameof(FileNameTemplate));
+        foreach (var token in LogTemplateFormatter.EnumerateTokens(FileNameTemplate))
+        {
+            if (!FileNameTemplateAllowedTokens.Contains(token))
+                throw new ArgumentException(
+                    global::CodeWF.Toolkit.Logging.LibraryText.Format(
+                        LibraryResources.Template.UnsupportedFileNameToken, token), nameof(FileNameTemplate));
+        }
 
         try
         {

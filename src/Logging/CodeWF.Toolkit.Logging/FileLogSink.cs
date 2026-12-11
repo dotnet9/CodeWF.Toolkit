@@ -115,20 +115,35 @@ internal sealed class FileLogSink : ILogSink
         cancellationToken.ThrowIfCancellationRequested();
     }
 
-    /// <summary>解析当前事件的日志文件基础名：应用委托优先（业务规则由宿主定义），未设置时按天命名。</summary>
+    /// <summary>解析当前事件的日志文件基础名：FileNameTemplate 声明式模板（占位符白名单在 Validate 已校验）。</summary>
     private string ResolveBaseName(DateTimeOffset timestamp)
     {
-        if (_options.FileNameFactory is { } factory)
+        // 文件名模板只含标识类占位符（Date/Time/ProcessId/MachineName/Level），构造轻量事件供格式化；
+        // Message/Exception 等内容占位符已在 Validate 阶段拒绝。
+        var templateEvent = new CodeWFLogEvent
         {
-            var name = factory(timestamp).Trim();
-            if (name.Length == 0)
-                throw new InvalidOperationException("日志文件名委托返回了空文件名，请检查 FileNameFactory 配置。");
-            return name.EndsWith(".log", StringComparison.OrdinalIgnoreCase)
-                ? name[..^4]
-                : name;
-        }
-
-        return timestamp.LocalDateTime.ToString("yyyy-MM-dd");
+            Sequence = 0,
+            Timestamp = timestamp,
+            Level = Microsoft.Extensions.Logging.LogLevel.Information,
+            CategoryName = string.Empty,
+            Message = string.Empty,
+        };
+        var baseName = LogTemplateFormatter
+            .Format(templateEvent, _options.FileNameTemplate, "yyyy-MM-dd")
+            .Trim();
+        if (baseName.Length == 0)
+            throw new InvalidOperationException(
+                global::CodeWF.Toolkit.Logging.LibraryText.Get(LibraryResources.Template.EmptyFileNameResult));
+        // 文件名非法字符防护：{Time:HH:mm:ss} 这类格式里的冒号等自动转下划线，保证可落盘。
+        var invalid = Path.GetInvalidFileNameChars();
+        baseName = string.Create(baseName.Length, baseName, (span, source) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+                span[i] = invalid.Contains(source[i]) ? '_' : source[i];
+        });
+        return baseName.EndsWith(".log", StringComparison.OrdinalIgnoreCase)
+            ? baseName[..^4]
+            : baseName;
     }
 
     private string GetAvailableFilePath(string baseName, int incomingBytes)

@@ -42,6 +42,8 @@
   "Toolkit.Logging.Template.UnescapedClosingBrace": "模板位置 {0} 包含未转义的右花括号。",
   "Toolkit.Logging.Template.InvalidTimestamp": "Timestamp 格式 '{0}' 无效。",
   "Toolkit.Logging.Template.UnsupportedFormat": "占位符 {{{0}}} 不支持格式 '{1}'。",
+  "Toolkit.Logging.Template.UnsupportedFileNameToken": "文件名模板不允许占位符 {{{0}}}（仅支持 Date/Time/Timestamp/ProcessId/MachineName/Level）。",
+  "Toolkit.Logging.Template.EmptyFileNameResult": "日志文件名模板解析结果为空，请检查 FileNameTemplate 配置。",
   "Toolkit.Logging.Level.Trace": "跟踪",
   "Toolkit.Logging.Level.Debug": "调试",
   "Toolkit.Logging.Level.Information": "消息",

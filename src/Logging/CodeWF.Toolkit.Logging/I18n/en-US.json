@@ -42,6 +42,8 @@
   "Toolkit.Logging.Template.UnescapedClosingBrace": "Unescaped closing brace at template position {0}.",
   "Toolkit.Logging.Template.InvalidTimestamp": "Timestamp format '{0}' is invalid.",
   "Toolkit.Logging.Template.UnsupportedFormat": "Placeholder {{{0}}} does not support format '{1}'.",
+  "Toolkit.Logging.Template.UnsupportedFileNameToken": "File name template does not allow placeholder {{{0}}} (only Date/Time/Timestamp/ProcessId/MachineName/Level are allowed).",
+  "Toolkit.Logging.Template.EmptyFileNameResult": "Log file name template resolved to an empty name. Check the FileNameTemplate setting.",
   "Toolkit.Logging.Level.Trace": "Trace",
   "Toolkit.Logging.Level.Debug": "Debug",
   "Toolkit.Logging.Level.Information": "Information",
