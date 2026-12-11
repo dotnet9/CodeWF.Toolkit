@@ -8,7 +8,8 @@ internal sealed class FileLogSink : ILogSink
 {
     private readonly FileLogOptions _options;
     private readonly IFileOutputTemplateController _outputTemplate;
-    private readonly string _filePrefix = $"Log_{Environment.ProcessId}_";
+    // 文件名默认只按天命名（yyyy-MM-dd.log），不带进程 ID——同一天多进程/多次启动共用一个文件。
+    private readonly string _filePrefix = string.Empty;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _flushCancellation = new();
     private readonly Task _flushTask;
@@ -118,7 +119,7 @@ internal sealed class FileLogSink : ILogSink
 
     private string GetAvailableFilePath(DateOnly date, int incomingBytes)
     {
-        var baseName = $"{_filePrefix}{date:yyyy_MM_dd}";
+        var baseName = $"{_filePrefix}{date:yyyy-MM-dd}";
         for (var sequence = 0; ; sequence++)
         {
             var suffix = sequence == 0 ? string.Empty : $"_{sequence}";
