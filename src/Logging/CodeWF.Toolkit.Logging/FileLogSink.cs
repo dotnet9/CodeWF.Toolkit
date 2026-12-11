@@ -8,13 +8,11 @@ internal sealed class FileLogSink : ILogSink
 {
     private readonly FileLogOptions _options;
     private readonly IFileOutputTemplateController _outputTemplate;
-    // 文件名默认只按天命名（yyyy-MM-dd.log），不带进程 ID——同一天多进程/多次启动共用一个文件。
-    private readonly string _filePrefix = string.Empty;
+    private string _currentBaseName = string.Empty;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _flushCancellation = new();
     private readonly Task _flushTask;
     private StreamWriter? _writer;
-    private DateOnly _fileDate;
     private long _fileSize;
     private int _pendingCount;
 
@@ -93,15 +91,15 @@ internal sealed class FileLogSink : ILogSink
 
     private async Task EnsureWriterAsync(DateTimeOffset timestamp, int incomingBytes, CancellationToken cancellationToken)
     {
-        var date = DateOnly.FromDateTime(timestamp.LocalDateTime);
-        if (_writer is not null && _fileDate == date && _fileSize + incomingBytes <= _options.MaxFileSizeBytes)
+        var baseName = ResolveBaseName(timestamp);
+        if (_writer is not null && _currentBaseName == baseName && _fileSize + incomingBytes <= _options.MaxFileSizeBytes)
             return;
 
         await CloseWriterAsync().ConfigureAwait(false);
         Directory.CreateDirectory(_options.DirectoryPath);
         CleanupFiles();
 
-        var filePath = GetAvailableFilePath(date, incomingBytes);
+        var filePath = GetAvailableFilePath(baseName, incomingBytes);
         var stream = new FileStream(
             filePath,
             FileMode.Append,
@@ -110,16 +108,31 @@ internal sealed class FileLogSink : ILogSink
             16 * 1024,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
         _writer = new StreamWriter(stream, new UTF8Encoding(false));
-        _fileDate = date;
+        _currentBaseName = baseName;
         _fileSize = stream.Length;
         _pendingCount = 0;
 
         cancellationToken.ThrowIfCancellationRequested();
     }
 
-    private string GetAvailableFilePath(DateOnly date, int incomingBytes)
+    /// <summary>解析当前事件的日志文件基础名：应用委托优先（业务规则由宿主定义），未设置时按天命名。</summary>
+    private string ResolveBaseName(DateTimeOffset timestamp)
     {
-        var baseName = $"{_filePrefix}{date:yyyy-MM-dd}";
+        if (_options.FileNameFactory is { } factory)
+        {
+            var name = factory(timestamp).Trim();
+            if (name.Length == 0)
+                throw new InvalidOperationException("日志文件名委托返回了空文件名，请检查 FileNameFactory 配置。");
+            return name.EndsWith(".log", StringComparison.OrdinalIgnoreCase)
+                ? name[..^4]
+                : name;
+        }
+
+        return timestamp.LocalDateTime.ToString("yyyy-MM-dd");
+    }
+
+    private string GetAvailableFilePath(string baseName, int incomingBytes)
+    {
         for (var sequence = 0; ; sequence++)
         {
             var suffix = sequence == 0 ? string.Empty : $"_{sequence}";
@@ -273,7 +286,7 @@ internal sealed class FileLogSink : ILogSink
             var directory = new DirectoryInfo(_options.DirectoryPath);
             if (!directory.Exists) return;
 
-            var files = directory.GetFiles($"{_filePrefix}*.log")
+            var files = directory.GetFiles("*.log")
                 .OrderBy(file => file.LastWriteTimeUtc)
                 .ToList();
             var cutoff = DateTime.UtcNow.AddDays(-_options.RetentionDays);

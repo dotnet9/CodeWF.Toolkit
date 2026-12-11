@@ -46,6 +46,14 @@ public sealed record FileLogOptions
     /// </summary>
     public string? OutputTemplate { get; set; }
 
+    /// <summary>
+    /// 日志文件名委托：宿主按业务规则返回文件名（不含目录；.log 后缀可省，组件自动补齐）。
+    /// 入参为当前事件时间（本地时区）。未设置时默认按天命名（yyyy-MM-dd.log）；
+    /// 文件超出 <see cref="MaxFileSizeBytes"/> 滚动时，组件在委托结果后追加 _序号。
+    /// 委托返回空/空白视为配置错误，写入时抛 <see cref="InvalidOperationException"/>。
+    /// </summary>
+    public Func<DateTimeOffset, string>? FileNameFactory { get; set; }
+
     internal void Validate()
     {
         if (string.IsNullOrWhiteSpace(DirectoryPath))
